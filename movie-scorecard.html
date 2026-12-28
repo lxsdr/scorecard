@@ -1,0 +1,131 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Movie Score Calculator</title>
+<style>
+  :root { color-scheme: dark; }
+  body { font-family: "Helvetica Neue", Helvetica, Arial, sans-serif; background: #14181c; color: #9ab; max-width: 640px; margin: 0 auto; padding: 24px 16px; line-height: 1.4; }
+  h1 { font-family: Georgia, serif; color: #fff; font-size: 1.8rem; margin: 0 0 24px; }
+  fieldset { border: 0; padding: 0; margin: 0 0 24px; min-width: 0; }
+  legend { width: 100%; box-sizing: border-box; padding: 0 0 6px; margin-bottom: 10px; border-bottom: 1px solid #456; text-transform: uppercase; letter-spacing: .08em; font-size: .8rem; }
+  fieldset label { display: inline-block; position: relative; margin: 0 6px 6px 0; }
+  fieldset input { position: absolute; opacity: 0; }
+  label span { display: block; padding: 7px 13px; border-radius: 3px; background: #2c3440; color: #cde; font-size: .85rem; cursor: pointer; }
+  label span:hover { background: #456; color: #fff; }
+  input:checked + span { background: #00e054; color: #14181c; font-weight: 700; }
+  input:focus-visible + span { outline: 2px solid #40bcf4; outline-offset: 2px; }
+  .row { display: flex; gap: 8px; }
+  button { font-family: inherit; font-size: .8rem; font-weight: 700; text-transform: uppercase; letter-spacing: .08em; padding: 10px 18px; border: 0; border-radius: 3px; cursor: pointer; background: #00ac1c; color: #fff; }
+  button[type="reset"] { background: #456; }
+  button:hover { filter: brightness(1.15); }
+  #result { font-family: Georgia, serif; font-size: 2rem; font-weight: 700; color: #00e054; }
+  .stars { display: inline-block; position: relative; color: #456; white-space: nowrap; }
+  .stars i { position: absolute; left: 0; top: 0; overflow: hidden; font-style: normal; color: #00e054; }
+  #questions { border: 1px solid #456; border-radius: 16px; background: #1c2228; padding: 20px 20px 0; margin-bottom: 16px; }
+  fieldset:last-child { margin-bottom: 20px; }
+  h1, #result { text-align: center; }
+  .row { justify-content: center; }
+</style>
+</head>
+<body>
+<h1>Movie Score Calculator</h1>
+
+<form id="form">
+  <div id="questions"></div>
+  <div class="row">
+    <button>Submit</button>
+    <button type="reset">Reset</button>
+  </div>
+</form>
+<p id="result" role="status"></p>
+
+<script>
+// weight = points out of 10; the five weights add up to 10.
+// standup = the weight used instead for stand-up comedy (also totals 10).
+// answers run worst to best, earning evenly spaced shares from 0 to 100%.
+const QUESTIONS = [
+  { text: "How invested were you in the story?", weight: 1.5, standup: 0.5, answers: ["Wanted it over", "Drifted", "Interested", "Hooked"] },
+  { text: "How convincing was its world?", weight: 0.75, standup: 0.25, answers: ["A mess", "Shaky", "Mostly", "Totally"] },
+  { text: "How was the acting?", weight: 1, standup: 0.5, answers: ["Poor", "Uneven", "Good", "Nailed it"] },
+  { text: "How was the camerawork?", weight: 0.75, standup: 0.25, answers: ["Messy", "Plain", "Good", "Stunning"] },
+  { text: "How was the writing?", weight: 1, standup: 1, answers: ["Awkward", "Flat", "Solid", "Quotable"] },
+  { text: "How original was it?", weight: 1, standup: 1.5, answers: ["Stale and weak", "Fresh but weak", "Familiar but good", "Fresh and good"] },
+  { text: "Did it move you as intended?", weight: 1.5, standup: 2, answers: ["Wrong way", "Not at all", "Somewhat", "Completely"] },
+  { text: "Will it stick with you?", weight: 0.75, standup: 1, answers: ["Want to forget it", "Not really", "A little", "For a long time"] },
+  { text: "Would you watch it again?", weight: 0.75, standup: 1.25, answers: ["No", "Yes"] },
+  { text: "Would you recommend it?", weight: 1, standup: 1.75, answers: ["No way", "Probably not", "Probably", "Absolutely"] }
+];
+const $ = id => document.getElementById(id);
+
+// Work in whole numbers so rounding to one decimal is exact.
+// Nostalgia can inflate a rating, so it takes a little off.
+function score(answers, isStandup, nostalgia) {
+  let hundredths = answers.reduce((sum, a, i) => {
+    const q = QUESTIONS[i];
+    return sum + a * (isStandup ? q.standup : q.weight) * 100 / (q.answers.length - 1);
+  }, 0);
+  hundredths = Math.max(0, hundredths - nostalgia * 25); // up to -1 point, min 0
+  return (Math.round(hundredths / 10) / 10).toFixed(1);
+}
+
+function current() {
+  return QUESTIONS.map((q, i) => {
+    const picked = document.querySelector(`input[name="q${i}"]:checked`);
+    return picked ? Number(picked.value) : null;
+  });
+}
+
+const NOSTALGIA = ["None", "A little", "Some", "A lot", "Huge"];
+const ALL = [
+  { name: "standup", text: "Is it stand-up comedy?", answers: ["No", "Yes"] },
+  ...QUESTIONS.map((q, i) => ({ name: "q" + i, text: q.text, answers: q.answers })),
+  { name: "nostalgia", text: "What's the nostalgia factor?", answers: NOSTALGIA }
+];
+const picked = name => Number(document.querySelector(`input[name="${name}"]:checked`).value);
+
+ALL.forEach(q => {
+  const set = document.createElement("fieldset");
+  const legend = document.createElement("legend");
+  legend.textContent = q.text;
+  set.append(legend);
+  q.answers.forEach((text, value) => {
+    const label = document.createElement("label");
+    const input = document.createElement("input");
+    input.type = "radio"; input.name = q.name; input.value = value; input.required = true;
+    const pill = document.createElement("span");
+    pill.textContent = text;
+    label.append(input, pill);
+    set.append(label);
+  });
+  $("questions").append(set);
+});
+
+// Halve the 0-10 score and round to the nearest half star (minimum 0.5).
+function toStars(value) { return Math.max(1, Math.round(Number(value))) / 2; }
+
+// The browser blocks Submit until every question is answered.
+$("form").onsubmit = e => {
+  e.preventDefault();
+  const stars = toStars(score(current(), picked("standup") === 1, picked("nostalgia")));
+  const row = document.createElement("span");
+  row.className = "stars";
+  row.setAttribute("role", "img");
+  row.setAttribute("aria-label", stars + " out of 5 stars");
+  row.textContent = "★★★★★";
+  const fill = document.createElement("i");
+  fill.textContent = "★★★★★";
+  // Each star is one fifth of the row, so clip the green copy to match.
+  fill.style.width = stars * 20 + "%";
+  row.append(fill);
+  const label = document.createElement("div");
+  label.textContent = stars + (stars > 1 ? " stars" : " star");
+  $("result").replaceChildren(row, label);
+};
+$("form").onreset = () => { $("result").textContent = ""; };
+// Clear an old score if an answer changes.
+$("form").onchange = $("form").onreset;
+</script>
+</body>
+</html>
